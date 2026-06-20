@@ -6,7 +6,7 @@ import "./interfaces/IZKVerifier.sol";
 
 /**
  * @title ZKRollupPayments
- * @notice Simplified ZK-Rollup payment contract.
+ * @notice Simplified ZK-Rollup payment contract for batched L2 payments.
  *
  *  Life-cycle:
  *  1. Users call deposit() to lock ETH as L2 collateral.
@@ -16,6 +16,8 @@ import "./interfaces/IZKVerifier.sol";
  *
  * @dev Uses a stub verifier during development.
  *      In production, replace StubZKVerifier with a real proof verifier.
+ *
+ * @custom:security Withdrawal uses Checks-Effects-Interactions to prevent reentrancy.
  */
 contract ZKRollupPayments is Ownable {
 
@@ -23,9 +25,8 @@ contract ZKRollupPayments is Ownable {
     //  State Variables
     // ─────────────────────────────────────────────────────────────
 
-    /// @notice The ZK-proof verifier contract.
-    /// set once in constructor, never changed — saves gas vs. a normal var.
-    IZKVerifier public verifier;
+    /// @notice The ZK-proof verifier contract (immutable after deployment).
+    IZKVerifier public immutable verifier;
 
     /// @notice Latest L2 state root accepted on-chain.
     bytes32 public currentStateRoot;
@@ -43,7 +44,7 @@ contract ZKRollupPayments is Ownable {
     mapping(address => bool) public relayers;
 
     // ─────────────────────────────────────────────────────────────
-    //  Struct
+    //  Structs
     // ─────────────────────────────────────────────────────────────
 
     /**
@@ -92,6 +93,23 @@ contract ZKRollupPayments is Ownable {
         address indexed relayer
     );
 
+    /// @notice Emitted when a relayer is added to the whitelist.
+    event RelayerAdded(address indexed relayer);
+
+    /// @notice Emitted when a relayer is removed from the whitelist.
+    event RelayerRemoved(address indexed relayer);
+
+    // ─────────────────────────────────────────────────────────────
+    //  Errors
+    // ─────────────────────────────────────────────────────────────
+
+    error ZeroDeposit();
+    error InsufficientBalance(uint256 requested, uint256 available);
+    error TransferFailed();
+    error NotRelayer(address caller);
+    error InvalidProof();
+    error BatchNotFound(uint256 index);
+
     // ─────────────────────────────────────────────────────────────
     //  Constructor
     // ─────────────────────────────────────────────────────────────
@@ -110,29 +128,28 @@ contract ZKRollupPayments is Ownable {
 
     /**
      * @notice Deposit ETH into the rollup to fund your L2 balance.
-     * @dev msg.value is added to deposits[msg.sender].
-     *      Emits Deposited.
+     * @dev msg.value is added to deposits[msg.sender]. Emits Deposited.
      */
     function deposit() external payable {
-        require(msg.value > 0, "ZKRollup: zero deposit");
-
+        if (msg.value == 0) revert ZeroDeposit();
         deposits[msg.sender] += msg.value;
-
         emit Deposited(msg.sender, msg.value, deposits[msg.sender]);
     }
 
     /**
      * @notice Withdraw ETH from your L1 rollup balance back to your wallet.
      * @param amount Amount in Wei to withdraw.
-     * @dev    Emits Withdrawn.
+     * @dev Uses Checks-Effects-Interactions to prevent reentrancy. Emits Withdrawn.
      */
     function withdraw(uint256 amount) external {
-        require(deposits[msg.sender] >= amount, "ZKRollup: insufficient balance");
+        uint256 balance = deposits[msg.sender];
+        if (balance < amount) revert InsufficientBalance(amount, balance);
 
-        deposits[msg.sender] -= amount;
+        // Effects before interaction
+        deposits[msg.sender] = balance - amount;
+
         (bool success, ) = payable(msg.sender).call{value: amount}("");
-        require(success, "ZKRollup: transfer failed");
-        
+        if (!success) revert TransferFailed();
 
         emit Withdrawn(msg.sender, amount, deposits[msg.sender]);
     }
@@ -156,16 +173,11 @@ contract ZKRollupPayments is Ownable {
         bytes calldata proof,
         uint256[] calldata publicInputs
     ) external {
-        require(relayers[msg.sender], "ZKRollup: not a relayer");
-        require(
-            verifier.verifyProof(proof, publicInputs),
-            "ZKRollup: invalid proof"
-        );
-
+        if (!relayers[msg.sender]) revert NotRelayer(msg.sender);
+        if (!verifier.verifyProof(proof, publicInputs)) revert InvalidProof();
 
         bytes32 oldStateRoot = currentStateRoot;
         currentStateRoot = newStateRoot;
-        
 
         batches[batchCount] = BatchRecord({
             oldStateRoot: oldStateRoot,
@@ -176,10 +188,11 @@ contract ZKRollupPayments is Ownable {
             relayer: msg.sender
         });
 
+        uint256 index = batchCount;
         batchCount++;
 
         emit BatchCommitted(
-            batchCount - 1,
+            index,
             oldStateRoot,
             newStateRoot,
             batchHash,
@@ -197,8 +210,8 @@ contract ZKRollupPayments is Ownable {
      * @param relayer The relayer address to add.
      */
     function addRelayer(address relayer) external onlyOwner {
-
         relayers[relayer] = true;
+        emit RelayerAdded(relayer);
     }
 
     /**
@@ -207,6 +220,7 @@ contract ZKRollupPayments is Ownable {
      */
     function removeRelayer(address relayer) external onlyOwner {
         relayers[relayer] = false;
+        emit RelayerRemoved(relayer);
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -219,7 +233,16 @@ contract ZKRollupPayments is Ownable {
      * @return The BatchRecord struct for that batch.
      */
     function getBatch(uint256 index) external view returns (BatchRecord memory) {
-        require(index < batchCount, "ZKRollup: batch does not exist");
+        if (index >= batchCount) revert BatchNotFound(index);
         return batches[index];
+    }
+
+    /**
+     * @notice Returns the ETH balance deposited by a user.
+     * @param user The user's address.
+     * @return balance The deposited Wei balance.
+     */
+    function getBalance(address user) external view returns (uint256 balance) {
+        return deposits[user];
     }
 }
