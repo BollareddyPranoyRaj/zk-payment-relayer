@@ -131,3 +131,13 @@ services:
         condition: service_completed_successfully
     command: >
       sh -c "npm install --silent && node scripts/verify.js"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Additional notes:
+# - Run only the verify service to see final output:
+#     docker-compose up --build --abort-on-container-exit verify
+# - View logs for a specific service:
+#     docker-compose logs relay
+# - Tear down all containers and volumes:
+#     docker-compose down -v
+# ─────────────────────────────────────────────────────────────────────────────
