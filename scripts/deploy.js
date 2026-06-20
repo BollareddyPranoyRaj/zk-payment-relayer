@@ -10,31 +10,63 @@ import { getProvider, ROOT } from './utils/chain.js';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
+/**
+ * Load a compiled Hardhat artifact from the artifacts directory.
+ * @param {string} contractName - Name of the contract (without .sol extension)
+ * @returns {{ abi: any[], bytecode: string }} Parsed artifact
+ */
 function loadArtifact(contractName) {
   const path = join(
     ROOT,
     `artifacts/contracts/${contractName}.sol/${contractName}.json`
   );
-  return JSON.parse(readFileSync(path, 'utf8'));
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (err) {
+    throw new Error(
+      `Artifact for "${contractName}" not found. Run "npx hardhat compile" first.\n  ${err.message}`
+    );
+  }
+}
+
+/**
+ * Wait for a transaction to be mined and return the receipt.
+ * @param {Promise} txPromise - Transaction promise from contract deploy/call
+ * @returns {object} Transaction receipt
+ */
+async function awaitTx(txPromise) {
+  const tx = await txPromise;
+  return tx.wait ? tx.wait() : tx;
 }
 
 // ─── main ─────────────────────────────────────────────────────────────────────
 
 async function main() {
+  console.log('━'.repeat(60));
+  console.log('  ZK Payment Relayer — Deployment Script');
+  console.log('━'.repeat(60));
+
   // Validate required env vars before doing any work
   const { DEPLOYER_PRIVATE_KEY, RELAYER_ADDRESS } = process.env;
-  if (!DEPLOYER_PRIVATE_KEY) throw new Error('DEPLOYER_PRIVATE_KEY not set');
-  if (!RELAYER_ADDRESS)      throw new Error('RELAYER_ADDRESS not set');
+  if (!DEPLOYER_PRIVATE_KEY) throw new Error('DEPLOYER_PRIVATE_KEY not set in .env');
+  if (!RELAYER_ADDRESS)      throw new Error('RELAYER_ADDRESS not set in .env');
 
   const provider = getProvider();
   const wallet   = new ethers.Wallet(DEPLOYER_PRIVATE_KEY, provider);
-  // NonceManager tracks on-chain nonce after each tx — required because
-  // Hardhat automines instantly and ethers.js JsonRpcProvider caches nonces.
+  // NonceManager tracks on-chain nonce after each tx
   const deployer = new ethers.NonceManager(wallet);
-  console.log(`Deployer address : ${wallet.address}`);
+
+  console.log(`\nDeployer address : ${wallet.address}`);
 
   const network = await provider.getNetwork();
-  console.log(`Connected network: chainId=${network.chainId}`);
+  console.log(`Network          : chainId=${network.chainId}`);
+
+  const deployerBalance = await provider.getBalance(wallet.address);
+  console.log(`Deployer balance : ${ethers.formatEther(deployerBalance)} ETH`);
+
+  if (deployerBalance === 0n) {
+    throw new Error('Deployer account has zero balance. Fund it before deploying.');
+  }
 
   // ── 1. Deploy StubZKVerifier ─────────────────────────────────────────────
   console.log('\n[1/3] Deploying StubZKVerifier…');
@@ -47,7 +79,7 @@ async function main() {
   const stub        = await StubFactory.deploy();
   await stub.waitForDeployment();
   const stubAddress = await stub.getAddress();
-  console.log(`  ✔ StubZKVerifier  → ${stubAddress}`);
+  console.log(`  ✔ StubZKVerifier   → ${stubAddress}`);
 
   // ── 2. Deploy ZKRollupPayments ───────────────────────────────────────────
   console.log('\n[2/3] Deploying ZKRollupPayments…');
@@ -70,23 +102,27 @@ async function main() {
 
   // ── Write output file ────────────────────────────────────────────────────
   const output = {
-    network    : 'localhost',
-    chainId    : Number(network.chainId),
-    rpcUrl     : process.env.RPC_URL ?? 'http://hardhat:8545',
-    ZKRollupPayments: rollupAddress,
-    StubZKVerifier  : stubAddress,
-    relayer    : RELAYER_ADDRESS,
-    deployedAt : new Date().toISOString(),
+    network          : 'localhost',
+    chainId          : Number(network.chainId),
+    rpcUrl           : process.env.RPC_URL ?? 'http://hardhat:8545',
+    ZKRollupPayments : rollupAddress,
+    StubZKVerifier   : stubAddress,
+    relayer          : RELAYER_ADDRESS,
+    deployer         : wallet.address,
+    deployedAt       : new Date().toISOString(),
   };
 
   mkdirSync(join(ROOT, 'deployments'), { recursive: true });
   const outPath = join(ROOT, 'deployments/addresses.json');
   writeFileSync(outPath, JSON.stringify(output, null, 2));
-  console.log(`\n✅ Deployment complete. Written to deployments/addresses.json`);
+
+  console.log('\n' + '─'.repeat(60));
+  console.log('✅ Deployment complete. Written to deployments/addresses.json');
+  console.log('─'.repeat(60));
   console.log(JSON.stringify(output, null, 2));
 }
 
 main().catch(err => {
-  console.error('Deploy failed:', err);
+  console.error('\n❌ Deploy failed:', err.message ?? err);
   process.exit(1);
 });
