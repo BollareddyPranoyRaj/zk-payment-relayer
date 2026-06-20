@@ -36,3 +36,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - deploy.js checks deployer balance before starting
 - chain.js has better error messages for missing artifacts/addresses
 - intents now include description and createdAt metadata
+
+## [0.3.0] — Developer Experience
+
+### Added
+- GitHub Actions CI workflow (lint, compile, test, Docker e2e pipeline)
+- Dependabot configuration for npm and GitHub Actions
+- Pull request template
+- Bug report and feature request issue templates
+- MIT LICENSE file
+- .editorconfig for consistent editor settings
+- .nvmrc pinning Node.js 22
+- .prettierrc for code formatting
+- scripts/utils/logger.js — structured logger with LOG_LEVEL support
+- scripts/utils/retry.js — async retry with exponential backoff
+- scripts/utils/validation.js — input validation for addresses and intents
+- scripts/utils/index.js — barrel re-export for all utilities
+- scripts/README.md — detailed script documentation
+- contracts/README.md — contract function table and compilation guide
+- test/README.md — test file overview and run instructions
+- docs/DEPLOYMENT.md — local, Docker, Sepolia, and production deployment guides
+- CHANGELOG.md — version history
+
+### Changed
+- README updated with CI badge, full project structure, and documentation links
