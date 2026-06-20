@@ -1,14 +1,24 @@
 {
   "name": "zk-payment-relayer",
   "version": "1.0.0",
-  "description": "",
+  "description": "A ZK-Rollup payment relayer using Hardhat 3, Solidity, and ethers.js",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "compile": "npx hardhat compile",
+    "test": "npx hardhat test",
+    "deploy": "node scripts/deploy.js",
+    "setup": "node scripts/setup.js",
+    "relay": "node scripts/relay.js",
+    "verify": "node scripts/verify.js",
+    "pipeline": "npm run deploy && npm run setup && npm run relay && npm run verify",
+    "docker:up": "docker-compose up --build --abort-on-container-exit verify",
+    "docker:down": "docker-compose down -v",
+    "lint": "echo 'No linter configured yet'",
+    "clean": "rm -rf artifacts cache dist logs deployments"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": ["zk-rollup", "ethereum", "hardhat", "solidity", "payment-relayer"],
+  "author": "BollareddyPranoyRaj",
+  "license": "MIT",
   "type": "module",
   "devDependencies": {
     "@nomicfoundation/hardhat-ethers": "^4.0.6",
