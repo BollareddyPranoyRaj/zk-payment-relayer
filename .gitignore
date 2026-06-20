@@ -1,27 +1,30 @@
-# Node modules
-/node_modules
+# Dependencies
+node_modules/
 
-# Compilation output
-/dist
+# Hardhat artifacts and cache
+artifacts/
+cache/
 
-# pnpm deploy output
-/bundle
+# Deployment output
+deployments/
 
-# Hardhat Build Artifacts
-/artifacts
+# Log output
+logs/
 
-# Hardhat compilation (v2) support directory
-/cache
-
-# Typechain output
-/types
-
-# Hardhat coverage reports
-/coverage
-
-# Environment variables (NEVER commit private keys)
+# Environment
 .env
 
-# Generated at runtime
-/deployments
-/logs
+# OS files
+.DS_Store
+Thumbs.db
+
+# TypeScript build output
+dist/
+*.js.map
+
+# Editor
+.vscode/
+.idea/
+
+# Hardhat keystore
+keystore/
