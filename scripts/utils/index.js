@@ -1,0 +1,7 @@
+// scripts/utils/index.js
+// Barrel re-export for all utility modules.
+// Import from this file to get all utilities in one import.
+
+export { getProvider, getContract, computeBatchHash, computeNewStateRoot, ROOT } from './chain.js';
+export { logger } from './logger.js';
+export { withRetry } from './retry.js';
